@@ -18,7 +18,7 @@
 #define WLD_MAGIC2 'D'
 #define WLD_PROTO_VERSION 1
 
-#define WLD_RELAY_DEFAULT_PORT "7440"
+#define WLD_RELAY_DEFAULT_PORT "53"
 
 /* Client -> relay roles (the `role` field of the hello). */
 enum {
