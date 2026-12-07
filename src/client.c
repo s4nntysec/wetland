@@ -286,22 +286,30 @@ ps_encode(const char *cmd, char *dst, size_t dlen)
 
 /*
  * Windows has no fork/forkpty, but CreateProcess with redirected pipes gives a
- * working shell: interactive (-i) spawns PowerShell; -e CMD encodes the command
- * as a PowerShell -EncodedCommand (UTF-16LE Base64) so the plaintext never
- * appears in the process argument list. The child's stdio is wired to pipes
- * whose parent ends become CRT fds fed to the (thread-based) Windows pump.
+ * working shell: interactive (-i) spawns cmd.exe; -e CMD encodes the command as
+ * a PowerShell -EncodedCommand (UTF-16LE Base64) so the plaintext never appears
+ * in the process argument list. The child's stdio is wired to pipes whose parent
+ * ends become CRT fds fed to the (thread-based) Windows pump.
+ *
+ * Interactive mode uses cmd.exe rather than a PowerShell iex loop: PowerShell
+ * serialises error output as CLIXML even with -OutputFormat Text when stdout is
+ * a pipe, which produces garbage on the remote terminal. cmd.exe emits plain
+ * text unconditionally. /Q suppresses command echoing over the pipe.
  */
 static int
 mode_win_shell(int tun, wld_session *sess, const char *cmd)
 {
 	char enc[8192];
 	char cmdline[8192];
-	/* -i encodes a stdin-reading loop so both modes go through -EncodedCommand. */
-	const char *script = (cmd != NULL) ? cmd
-	    : "while(($c=[Console]::ReadLine()) -ne $null){if($c){iex $c}}";
-	if (ps_encode(script, enc, sizeof enc) < 0) return -1;
-	snprintf(cmdline, sizeof cmdline,
-	    "powershell.exe -NonInteractive -NoProfile -OutputFormat Text -EncodedCommand %s", enc);
+	if (cmd != NULL) {
+		/* -e CMD: encode as PowerShell EncodedCommand */
+		if (ps_encode(cmd, enc, sizeof enc) < 0) return -1;
+		snprintf(cmdline, sizeof cmdline,
+		    "powershell.exe -NonInteractive -NoProfile -OutputFormat Text -EncodedCommand %s", enc);
+	} else {
+		/* -i interactive: cmd.exe with /Q (echo off) reads stdin line by line */
+		snprintf(cmdline, sizeof cmdline, "cmd.exe /Q");
+	}
 
 	SECURITY_ATTRIBUTES sa; ZeroMemory(&sa, sizeof sa);
 	sa.nLength = sizeof sa; sa.bInheritHandle = TRUE;
@@ -561,22 +569,34 @@ wld_run_session(const struct wld_session_opts *o)
 
 	/* One-way post-handshake greeting (listener -> connector), always exchanged
 	 * to keep the record counters symmetric. Empty unless there's something to
-	 * say; the connector prints it when non-empty. */
+	 * say; the connector prints it when non-empty.
+	 *
+	 * Windows listener signals "winshell" so the connector knows not to enter
+	 * raw terminal mode: raw mode leaks terminal control bytes (ETX, ESC seqs)
+	 * into the pipe that cmd.exe cannot handle. */
+	int peer_winshell = 0;
 	if (listen_mode) {
 		char greet[256];
 		greet[0] = '\0';
+#ifdef _WIN32
+		if (interactive)
+			snprintf(greet, sizeof greet, "winshell");
+#endif
 		if (wld_tunnel_send_greeting(tun, &sess, greet) != 0)
 			die("greeting failed");
 	} else {
 		char greet[512];
 		if (wld_tunnel_recv_greeting(tun, &sess, greet, sizeof greet) != 0)
 			die("greeting failed");
-		if (greet[0] != '\0')
+		if (strcmp(greet, "winshell") == 0)
+			peer_winshell = 1;
+		else if (greet[0] != '\0')
 			fprintf(stderr, "%s\n", greet);
 	}
 
 	int rc;
 #ifdef _WIN32
+	(void)peer_winshell;
 	if (listen_mode && interactive) {
 		rc = mode_win_shell(tun, &sess, NULL);     /* serve cmd.exe */
 	} else if (listen_mode && cmd != NULL) {
@@ -589,6 +609,10 @@ wld_run_session(const struct wld_session_opts *o)
 		if (listen_mode) {
 			const char *shell = getenv("SHELL");
 			rc = mode_pty_server(tun, &sess, shell ? shell : "/bin/sh");
+		} else if (peer_winshell) {
+			/* Windows pipe-mode shell: skip cfmakeraw to avoid sending
+			 * terminal escape sequences that break cmd.exe over a pipe. */
+			rc = mode_pipe(tun, &sess);
 		} else {
 			rc = mode_pty_client(tun, &sess);
 		}
