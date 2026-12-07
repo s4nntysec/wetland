@@ -21,7 +21,7 @@
  * -H/-p. Override at build with `make RELAY=host[:port]`, or at runtime with
  * $WLD_RELAY_HOST / -H / -x. */
 #ifndef WLD_DEFAULT_RELAY_HOST
-#define WLD_DEFAULT_RELAY_HOST "144.22.201.75"
+#define WLD_DEFAULT_RELAY_HOST "163.176.100.9"
 #endif
 #ifndef WLD_DEFAULT_RELAY_PORT
 #define WLD_DEFAULT_RELAY_PORT "53"
