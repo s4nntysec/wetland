@@ -492,7 +492,7 @@ wld_run_session(const struct wld_session_opts *o)
 	long epoch_secs = o->epoch_secs;
 	(void)relay_specified;
 
-	if (host == NULL) host = "127.0.0.1";
+	if (host == NULL) host = "163.176.100.9";
 	if (port == NULL) port = WLD_RELAY_DEFAULT_PORT;
 
 	/*
@@ -650,7 +650,7 @@ wld_client_run(int argc, char **argv)
 		}
 	}
 
-	if (host == NULL) host = "127.0.0.1";
+	if (host == NULL) host = "163.176.100.9";
 	if (port == NULL) port = WLD_RELAY_DEFAULT_PORT;
 #ifdef _WIN32
 	(void)masq_name;   /* -M process masquerade is POSIX-only (no-op on Windows) */
