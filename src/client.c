@@ -298,10 +298,10 @@ mode_win_shell(int tun, wld_session *sess, const char *cmd)
 	char cmdline[8192];
 	/* -i encodes a stdin-reading loop so both modes go through -EncodedCommand. */
 	const char *script = (cmd != NULL) ? cmd
-	    : "while(($c=[Console]::ReadLine()) -ne $null){iex $c}";
+	    : "while(($c=[Console]::ReadLine()) -ne $null){if($c){iex $c}}";
 	if (ps_encode(script, enc, sizeof enc) < 0) return -1;
 	snprintf(cmdline, sizeof cmdline,
-	    "powershell.exe -NonInteractive -NoProfile -EncodedCommand %s", enc);
+	    "powershell.exe -NonInteractive -NoProfile -OutputFormat Text -EncodedCommand %s", enc);
 
 	SECURITY_ATTRIBUTES sa; ZeroMemory(&sa, sizeof sa);
 	sa.nLength = sizeof sa; sa.bInheritHandle = TRUE;
